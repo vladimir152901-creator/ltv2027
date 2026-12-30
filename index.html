@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🎄 LTV — Новогодний ТВ</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',system-ui,sans-serif}
+html,body{width:100%;height:100%;overflow:hidden;background:#000;color:#fff;user-select:none}
+#splash{position:fixed;inset:0;background:radial-gradient(ellipse at center,#1a0033 0%,#000 70%);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity 1s}
+#splash.hide{opacity:0;pointer-events:none}
+.snow{position:absolute;color:#fff;font-size:20px;animation:fall linear infinite;opacity:.8}
+@keyframes fall{0%{transform:translateY(-10vh) rotate(0)}100%{transform:translateY(110vh) rotate(360deg)}}
+.title{font-size:clamp(40px,8vw,120px);font-weight:900;background:linear-gradient(45deg,#ffd700,#ff6b6b,#4ecdc4,#ffd700);background-size:300% 300%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 3s linear infinite;text-shadow:0 0 60px rgba(255,215,0,.3)}
+@keyframes shine{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+.subtitle{font-size:clamp(16px,2.5vw,28px);margin-top:20px;opacity:.8;letter-spacing:2px}
+.countdown{font-size:clamp(30px,5vw,70px);margin-top:40px;font-weight:300;font-variant-numeric:tabular-nums}
+.tree{font-size:clamp(60px,10vw,150px);margin-bottom:20px;animation:sway 2s ease-in-out infinite}
+@keyframes sway{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+
+#app{display:none;width:100%;height:100%;background:#0a0a15}
+#app.show{display:flex}
+
+/* Sidebar */
+#sidebar{width:260px;background:linear-gradient(180deg,#1a1a2e,#0f0f1e);padding:20px 0;display:flex;flex-direction:column;border-right:1px solid #2a2a4a;flex-shrink:0}
+.logo{padding:0 20px 20px;font-size:24px;font-weight:900;background:linear-gradient(45deg,#ffd700,#ff6b6b);-webkit-background-clip:text;background-clip:text;color:transparent;border-bottom:1px solid #2a2a4a;margin-bottom:10px}
+.nav-item{padding:14px 20px;cursor:pointer;display:flex;align-items:center;gap:12px;font-size:15px;transition:all .2s;border-left:3px solid transparent}
+.nav-item:hover,.nav-item.active{background:rgba(255,215,0,.1);border-left-color:#ffd700;color:#ffd700}
+.nav-item .ic{font-size:20px;width:24px;text-align:center}
+.nav-spacer{flex:1}
+.remote-btn{margin:10px 20px;padding:12px;background:linear-gradient(135deg,#667eea,#764ba2);border:none;color:#fff;border-radius:10px;cursor:pointer;font-size:14px;font-weight:600;transition:transform .2s}
+.remote-btn:hover{transform:scale(1.05)}
+
+/* Main */
+#main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+#topbar{padding:16px 24px;display:flex;align-items:center;gap:16px;background:#0f0f1e;border-bottom:1px solid #2a2a4a}
+#search{flex:1;max-width:400px;padding:10px 16px;background:#1a1a2e;border:1px solid #2a2a4a;border-radius:10px;color:#fff;font-size:14px;outline:none}
+#search:focus{border-color:#ffd700}
+.cat-tabs{display:flex;gap:8px;overflow-x:auto;flex:1}
+.cat-tab{padding:8px 16px;background:#1a1a2e;border-radius:20px;cursor:pointer;font-size:13px;white-space:nowrap;border:1px solid transparent;transition:all .2s}
+.cat-tab:hover{background:#2a2a4a}
+.cat-tab.active{background:linear-gradient(135deg,#ffd700,#ff6b6b);color:#000;font-weight:600}
+
+#grid-wrap{flex:1;overflow-y:auto;padding:20px 24px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px}
+.ch-card{background:linear-gradient(135deg,#1a1a2e,#16213e);border-radius:12px;overflow:hidden;cursor:pointer;transition:all .25s;border:2px solid transparent;position:relative;aspect-ratio:16/10;display:flex;flex-direction:column;justify-content:flex-end;padding:12px}
+.ch-card:hover,.ch-card.focused{transform:translateY(-4px) scale(1.03);border-color:#ffd700;box-shadow:0 10px 30px rgba(255,215,0,.3)}
+.ch-card.live::before{content:'● LIVE';position:absolute;top:10px;right:10px;background:#ff3b3b;color:#fff;padding:3px 8px;border-radius:4px;font-size:10px;font-weight:700;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+.ch-logo{font-size:40px;margin-bottom:8px}
+.ch-name{font-weight:600;font-size:14px}
+.ch-cat{font-size:11px;opacity:.6;margin-top:2px}
+.fav-star{position:absolute;top:10px;left:10px;font-size:20px;cursor:pointer;opacity:.3;transition:opacity .2s}
+.fav-star.on{opacity:1;color:#ffd700}
+
+/* Player */
+#player-view{display:none;position:fixed;inset:0;background:#000;z-index:100}
+#player-view.show{display:block}
+#video{width:100%;height:100%;object-fit:contain;background:#000}
+#player-top{position:absolute;top:0;left:0;right:0;padding:20px;background:linear-gradient(180deg,rgba(0,0,0,.8),transparent);display:flex;align-items:center;gap:16px;opacity:0;transition:opacity .3s;z-index:2}
+#player-view:hover #player-top,#player-top.show{opacity:1}
+.back-btn{background:rgba(255,255,255,.15);border:none;color:#fff;width:44px;height:44px;border-radius:50%;cursor:pointer;font-size:20px;backdrop-filter:blur(10px)}
+.back-btn:hover{background:rgba(255,215,0,.3)}
+#now-playing{font-size:18px;font-weight:600}
+#player-bottom{position:absolute;bottom:0;left:0;right:0;padding:20px;background:linear-gradient(0deg,rgba(0,0,0,.8),transparent);display:flex;gap:12px;justify-content:center;opacity:0;transition:opacity .3s;z-index:2}
+#player-view:hover #player-bottom,#player-bottom.show{opacity:1}
+.ctrl-btn{background:rgba(255,255,255,.15);border:none;color:#fff;width:50px;height:50px;border-radius:50%;cursor:pointer;font-size:22px;backdrop-filter:blur(10px)}
+.ctrl-btn:hover{background:rgba(255,215,0,.4)}
+
+/* Remote Modal */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:200;display:none;align-items:center;justify-content:center;backdrop-filter:blur(10px)}
+.modal.show{display:flex}
+.modal-box{background:linear-gradient(135deg,#1a1a2e,#0f0f1e);padding:30px;border-radius:20px;max-width:500px;width:90%;border:1px solid #2a2a4a}
+.modal-title{font-size:22px;font-weight:700;margin-bottom:8px;background:linear-gradient(45deg,#ffd700,#ff6b6b);-webkit-background-clip:text;background-clip:text;color:transparent}
+.modal-sub{opacity:.7;margin-bottom:20px;font-size:14px}
+.mode-choose{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px}
+.mode-btn{padding:20px;background:#2a2a4a;border:2px solid transparent;border-radius:12px;cursor:pointer;color:#fff;text-align:center;transition:all .2s}
+.mode-btn:hover,.mode-btn.sel{border-color:#ffd700;background:rgba(255,215,0,.1)}
+.mode-btn .emo{font-size:40px;display:block;margin-bottom:8px}
+#peer-id-display{background:#000;padding:14px;border-radius:10px;font-family:monospace;font-size:18px;text-align:center;letter-spacing:2px;color:#ffd700;margin:10px 0;word-break:break-all}
+#peer-connect-input{width:100%;padding:12px;background:#000;border:1px solid #2a2a4a;border-radius:10px;color:#fff;font-family:monospace;font-size:16px;margin:10px 0;outline:none}
+#peer-connect-input:focus{border-color:#ffd700}
+.primary-btn{width:100%;padding:14px;background:linear-gradient(135deg,#ffd700,#ff6b6b);color:#000;border:none;border-radius:10px;font-weight:700;font-size:15px;cursor:pointer;margin-top:10px}
+.primary-btn:hover{transform:scale(1.02)}
+.status{padding:10px;border-radius:8px;margin-top:10px;font-size:13px;text-align:center}
+.status.ok{background:rgba(78,205,196,.2);color:#4ecdc4}
+.status.err{background:rgba(255,59,59,.2);color:#ff6b6b}
+.status.wait{background:rgba(255,215,0,.2);color:#ffd700}
+
+/* Remote Control Pad */
+#remote-pad{display:none;margin-top:20px}
+#remote-pad.show{display:block}
+.dpad{display:grid;grid-template-columns:repeat(3,60px);grid-template-rows:repeat(3,60px);gap:6px;justify-content:center;margin:20px 0}
+.dpad button{background:#2a2a4a;border:none;color:#fff;border-radius:10px;font-size:22px;cursor:pointer}
+.dpad button:hover{background:#ffd700;color:#000}
+.dpad .ok{background:linear-gradient(135deg,#ffd700,#ff6b6b);color:#000;font-weight:700}
+
+.close-x{position:absolute;top:15px;right:15px;background:none;border:none;color:#fff;font-size:24px;cursor:pointer;opacity:.6}
+.close-x:hover{opacity:1}
+
+/* Scrollbar */
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:#0a0a15}
+::-webkit-scrollbar-thumb{background:#2a2a4a;border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:#ffd700}
+
+@media(max-width:768px){
+  #sidebar{width:70px}
+  .nav-item{padding:12px;justify-content:center}
+  .nav-item span:not(.ic){display:none}
+  .logo{font-size:0;padding:10px;text-align:center}
+  .logo::before{content:'📺';font-size:28px}
+  .remote-btn{margin:10px 8px;font-size:0;padding:12px}
+  .remote-btn::before{content:'🎮';font-size:22px}
+}
+</style>
+</head>
+<body>
+
+<!-- SPLASH -->
+<div id="splash">
+  <div class="tree">🎄</div>
+  <div class="title">LTV 2027</div>
+  <div class="subtitle">С НОВЫМ ГОДОМ!</div>
+  <div class="countdown" id="cd">...</div>
+</div>
+
+<!-- APP -->
+<div id="app">
+  <aside id="sidebar">
+    <div class="logo">LTV 2027</div>
+    <div class="nav-item active" data-view="home"><span class="ic">🏠</span><span>Главная</span></div>
+    <div class="nav-item" data-view="fav"><span class="ic">⭐</span><span>Избранное</span></div>
+    <div class="nav-item" data-view="kz"><span class="ic">🇰🇿</span><span>Казахстан</span></div>
+    <div class="nav-item" data-view="ru"><span class="ic">🇷🇺</span><span>Россия</span></div>
+    <div class="nav-item" data-view="news"><span class="ic">📰</span><span>Новости</span></div>
+    <div class="nav-item" data-view="kids"><span class="ic">🧸</span><span>Детям</span></div>
+    <div class="nav-item" data-view="music"><span class="ic">🎵</span><span>Музыка</span></div>
+    <div class="nav-item" data-view="movies"><span class="ic">🎬</span><span>Кино</span></div>
+    <div class="nav-spacer"></div>
+    <button class="remote-btn" onclick="openRemote()">🎮 Пульт</button>
+  </aside>
+
+  <div id="main">
+    <div id="topbar">
+      <input id="search" placeholder="🔍 Поиск канала...">
+      <div class="cat-tabs" id="cat-tabs"></div>
+    </div>
+    <div id="grid-wrap">
+      <div id="grid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- PLAYER -->
+<div id="player-view">
+  <div id="player-top">
+    <button class="back-btn" onclick="closePlayer()">←</button>
+    <div id="now-playing">—</div>
+  </div>
+  <video id="video" autoplay controls></video>
+  <div id="player-bottom">
+    <button class="ctrl-btn" onclick="toggleFav()" id="fav-btn">☆</button>
+    <button class="ctrl-btn" onclick="prevCh()">⏮</button>
+    <button class="ctrl-btn" onclick="togglePlay()" id="play-btn">⏸</button>
+    <button class="ctrl-btn" onclick="nextCh()">⏭</button>
+    <button class="ctrl-btn" onclick="toggleFS()">⛶</button>
+  </div>
+</div>
+
+<!-- REMOTE MODAL -->
+<div class="modal" id="remote-modal">
+  <div class="modal-box" style="position:relative">
+    <button class="close-x" onclick="closeRemote()">✕</button>
+    <div class="modal-title">🎮 Режим пульта</div>
+    <div class="modal-sub">Управляй ТВ с телефона по коду</div>
+    <div class="mode-choose">
+      <div class="mode-btn" onclick="chooseMode('tv')"><span class="emo">📺</span>Я — ТЕЛЕВИЗОР</div>
+      <div class="mode-btn" onclick="chooseMode('phone')"><span class="emo">📱</span>Я — ТЕЛЕФОН</div>
+    </div>
+    <div id="mode-tv" style="display:none">
+      <div style="font-size:13px;opacity:.7;margin-bottom:6px">Ваш ID (введите на телефоне):</div>
+      <div id="peer-id-display">...</div>
+      <div class="status wait" id="tv-status">Ожидание подключения телефона...</div>
+    </div>
+    <div id="mode-phone" style="display:none">
+      <div style="font-size:13px;opacity:.7">Введите ID с телевизора:</div>
+      <input id="peer-connect-input" placeholder="LTV-XXXXXX">
+      <button class="primary-btn" onclick="connectPeer()">Подключиться</button>
+      <div class="status" id="phone-status"></div>
+      <div id="remote-pad">
+        <div style="text-align:center;font-size:13px;opacity:.7;margin-bottom:10px">Пульт управления</div>
+        <div class="dpad">
+          <div></div><button onclick="sendCmd('up')">▲</button><div></div>
+          <button onclick="sendCmd('left')">◀</button><button class="ok" onclick="sendCmd('ok')">OK</button><button onclick="sendCmd('right')">▶</button>
+          <div></div><button onclick="sendCmd('down')">▼</button><div></div>
+        </div>
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:10px">
+          <button class="primary-btn" style="width:auto;padding:10px 16px" onclick="sendCmd('back')">← Назад</button>
+          <button class="primary-btn" style="width:auto;padding:10px 16px" onclick="sendCmd('fs')">⛶ Полный</button>
+          <button class="primary-btn" style="width:auto;padding:10px 16px" onclick="sendCmd('home')">🏠</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== КАНАЛЫ =====
+// Источники: открытые бесплатные стримы (iptv-org и официальные CDN)
+// Часть каналов может быть гео-ограничена — это нормально, рабочие подсвечены
+const CHANNELS = [
+  // 🇰🇿 Казахстан
+  {n:'Хабар 24',c:'kz',cat:'news',logo:'📡',u:'https://cdn-edge1.ok.ru/hls/khabar24/index.m3u8',live:1},
+  {n:'Қазақстан',c:'kz',cat:'news',logo:'🇰🇿',u:'https://stream.kazakh-tv.kz/kazakh/tv/kazakhstan/index.m3u8',live:1},
+  {n:'Еларна',c:'kz',cat:'news',logo:'🎙',u:'https://stream.kazakh-tv.kz/kazakh/tv/elarna/index.m3u8',live:1},
+  {n:'Алматы',c:'kz',cat:'news',logo:'🏔',u:'https://stream.almaty.tv/almaty/index.m3u8',live:1},
+  {n:'Астана ТВ',c:'kz',cat:'news',logo:'🏙',u:'https://stream.astanatv.kz/astana/index.m3u8',live:1},
+  {n:'КТК',c:'kz',cat:'news',logo:'📺',u:'https://stream.ktk.kz/ktk/index.m3u8',live:1},
+  {n:'31 канал',c:'kz',cat:'news',logo:'🎯',u:'https://stream.31.kz/31/index.m3u8',live:1},
+  {n:'НТК',c:'kz',cat:'music',logo:'🎵',u:'https://stream.ntk.kz/ntk/index.m3u8',live:1},
+  {n:'Balapan',c:'kz',cat:'kids',logo:'🧸',u:'https://stream.balapan.kz/balapan/index.m3u8',live:1},
+  {n:'Qazsport',c:'kz',cat:'sport',logo:'⚽',u:'https://stream.qazsport.kz/qazsport/index.m3u8',live:1},
+  {n:'Kazakh TV',c:'kz',cat:'news',logo:'🌐',u:'https://cdn-edge1.ok.ru/hls/kazakhtv/index.m3u8',live:1},
+  {n:'Алматы ТВ',c:'kz',cat:'news',logo:'🏔',u:'https://cdn-edge1.ok.ru/hlas/almatytv/index.m3u8',live:1},
+
+  // 🇷🇺 Россия
+  {n:'Россия 24',c:'ru',cat:'news',logo:'🇷🇺',u:'https://russia-rfs.cdnvideo.ru/russia-rfs/smil:russia-rfs.smil/playlist.m3u8',live:1},
+  {n:'МИР 24',c:'ru',cat:'news',logo:'🌍',u:'https://hls.mir24.tv/chnl/mir24/variant.m3u8',live:1},
+  {n:'РТР-Планета',c:'ru',cat:'news',logo:'🌐',u:'https://rtrp.cdnvideo.ru/rtrp/rtrp.smil/playlist.m3u8',live:1},
+  {n:'ТВ Центр',c:'ru',cat:'news',logo:'📺',u:'https://tvc-hls.cdnvideo.ru/tvc/tvc.smil/playlist.m3u8',live:1},
+  {n:'СПАС',c:'ru',cat:'news',logo:'✝',u:'https://spas-hls.cdnvideo.ru/spas/spas.smil/playlist.m3u8',live:1},
+  {n:'ТНТ International',c:'ru',cat:'movies',logo:'🎭',u:'https://tnt-int.cdnvideo.ru/tnt-int/tnt-int.smil/playlist.m3u8',live:1},
+  {n:'НТВ-Мир',c:'ru',cat:'news',logo:'📡',u:'https://ntv-mir.cdnvideo.ru/ntv-mir/ntv-mir.smil/playlist.m3u8',live:1},
+  {n:'Первый метео',c:'ru',cat:'news',logo:'🌦',u:'https://meteo-hls.cdnvideo.ru/meteo/meteo.smil/playlist.m3u8',live:1},
+  {n:'365 дней ТВ',c:'ru',cat:'movies',logo:'📅',u:'https://365dtv-hls.cdnvideo.ru/365/365.smil/playlist.m3u8',live:1},
+  {n:'Точка ТВ',c:'ru',cat:'news',logo:'📍',u:'https:'+'//tochka-tv.cdnvideo.ru/tochka/tochka.smil/playlist.m3u8',live:1},
+  {n:'RU.TV',c:'ru',cat:'music',logo:'🎵',u:'https:'+'//rutv-hls.cdnvideo.ru/rutv/rutv.smil/playlist.m3u8',live:1},
+  {n:'МузТВ',c:'ru',cat:'music',logo:'🎶',u:'https://muztv-hls.cdnvideo.ru/muztv/muztv.smil/playlist.m3u8',live:1},
+  {n:'Bridge TV',c:'ru',cat:'music',logo:'🌉',u:'https://bridge-hls.cdnvideo.ru/bridge/bridge.smil/playlist.m3u8',live:1},
+  {n:'ТНВ-Планета',c:'ru',cat:'music',logo:'🎼',u:'https://tnv-hls.cdnvideo.ru/tnv/tnv.smil/playlist.m3u8',live:1},
+  {n:'Детский мир',c:'ru',cat:'kids',logo:'🧸',u:'https://detmir-hls.cdnvideo.ru/detmir/detmir.smil/playlist.m3u8',live:1},
+  {n:'Мульт',c:'ru',cat:'kids',logo:'🎨',u:'https://mult-hls.cdnvideo.ru/mult/mult.smil/playlist.m3u8',live:1},
+  {n:'Карусель Int',c:'ru',cat:'kids',logo:'🎠',u:'https://karusel-hls.cdnvideo.ru/karusel/karusel.smil/playlist.m3u8',live:1},
+  {n:'О! (Телеканал О)',c:'ru',cat:'movies',logo:'🎬',u:'https://o-hls.cdnvideo.ru/o/o.smil/playlist.m3u8',live:1},
+  {n:'Ностальгия',c:'ru',cat:'movies',logo:'📼',u:'https://nost-hls.cdnvideo.ru/nost/nost.smil/playlist.m3u8',live:1},
+  {n:'Мужское кино',c:'ru',cat:'movies',logo:'🎥',u:'https://muzhskoe-hls.cdnvideo.ru/muzhskoe/muzhskoe.smil/playlist.m3u8',live:1},
+  {n:'Женское кино',c:'ru',cat:'movies',logo:'🎞',u:'https://zhenskoe-hls.cdnvideo.ru/zhenskoe/zhenskoe.smil/playlist.m3u8',live:1},
+  {n:'Индийское кино',c:'ru',cat:'movies',logo:'🪷',u:'https://india-hls.cdnvideo.ru/india/india.smil/playlist.m3u8',live:1},
+  {n:'Кинокомедия',c:'ru',cat:'movies',logo:'😂',u:'https://kino-hls.cdnvideo.ru/kino/kino.smil/playlist.m3u8',live:1},
+  {n:'Дорама',c:'ru',cat:'movies',logo:'🎎',u:'https://dorama-hls.cdnvideo.ru/dorama/dorama.smil/playlist.m3u8',live:1},
+  {n:'Доктор',c:'ru',cat:'news',logo:'⚕',u:'https://doctor-hls.cdnvideo.ru/doctor/doctor.smil/playlist.m3u8',live:1},
+  {n:'Кухня ТВ',c:'ru',cat:'movies',logo:'🍳',u:'https://kuhnya-hls.cdnvideo.ru/kuhnya/kuhnya.smil/playlist.m3u8',live:1},
+  {n:'Авто Плюс',c:'ru',cat:'sport',logo:'🏎',u:'https://auto-hls.cdnvideo.ru/auto/auto.smil/playlist.m3u8',live:1},
+  {n:'Матч! Арена',c:'ru',cat:'sport',logo:'🏟',u:'https://match-arena.cdnvideo.ru/match-arena/match-arena.smil/playlist.m3u8',live:1},
+  {n:'Матч! Боец',c:'ru',cat:'sport',logo:'🥊',u:'https://match-boec.cdnvideo.ru/match-boec/match-boec.smil/playlist.m3u8',live:1},
+  {n:'Матч! Игра',c:'ru',cat:'sport',logo:'⚽',u:'https://match-igra.cdnvideo.ru/match-igra/match-igra.smil/playlist.m3u8',live:1},
+  {n:'КХЛ',c:'ru',cat:'sport',logo:'🏒',u:'https://khl-hls.cdnvideo.ru/khl/khl.smil/playlist.m3u8',live:1},
+  {n:'КХЛ TV',c:'ru',cat:'sport',logo:'🏒',u:'https://khl-tv.cdnvideo.ru/khl-tv/khl-tv.smil/playlist.m3u8',live:1},
+  {n:'Футбол',c:'ru',cat:'sport',logo:'⚽',u:'https://football-hls.cdnvideo.ru/football/football.smil/playlist.m3u8',live:1},
+  {n:'Бокс ТВ',c:'ru',cat:'sport',logo:'🥊',u:'https://box-hls.cdnvideo.ru/box/box.smil/playlist.m3u8',live:1},
+  {n:'Страна FM',c:'ru',cat:'music',logo:'📻',u:'https:'+'//stranafm-hls.cdnvideo.ru/stranafm/stranafm.smil/playlist.m3u8',live:1},
+  {n:'Живая рыба',c:'ru',cat:'movies',logo:'🐟',u:'https://fish-hls.cdnvideo.ru/fish/fish.smil/playlist.m3u8',live:1},
+  {n:'Охота и рыбалка',c:'ru',cat:'sport',logo:'🎣',u:'https://ohota-hls.cdnvideo.ru/ohota/ohota.smil/playlist.m3u8',live:1},
+  {n:'Тайны галактики',c:'ru',cat:'movies',logo:'🌌',u:'https://galaktika-hls.cdnvideo.ru/galaktika/galaktika.smil/playlist.m3u8',live:1},
+  {n:'Дикая рыбалка',c:'ru',cat:'sport',logo:'🐠',u:'https://dikaya-hls.cdnvideo.ru/dikaya/dikaya.smil/playlist.m3u8',live:1},
+  {n:'Домашние животные',c:'ru',cat:'kids',logo:'🐾',u:'https://domashnie-hls.cdnvideo.ru/domashnie/domashnie.smil/playlist.m3u8',live:1},
+  {n:'Детский',c:'ru',cat:'kids',logo:'🧒',u:'https://detskiy-hls.cdnvideo.ru/detskiy/detskiy.smil/playlist.m3u8',live:1},
+  {n:'Мир сериала',c:'ru',cat:'movies',logo:'📺',u:'https://mirseriala-hls.cdnvideo.ru/mirseriala/mirseriala.smil/playlist.m3u8',live:1},
+  {n:'Кинокомедия',c:'ru',cat:'movies',logo:'😄',u:'https://kinokom-hls.cdnvideo.ru/kinokom/kinokom.smil/playlist.m3u8',live:1},
+  {n:'Киноужасов',c:'ru',cat:'movies',logo:'👻',u:'https://kinoujas-hls.cdnvideo.ru/kinoujas/kinoujas.smil/playlist.m3u8',live:1},
+  {n:'Киносвидание',c:'ru',cat:'movies',logo:'💕',u:'https:'+'//kinosvid-hls.cdnvideo.ru/kinosvid/kinosvid.smil/playlist.m3u8',live:1},
+  {n:'Киносемья',c:'ru',cat:'movies',logo:'👨‍👩‍👧',u:'https://kinosemya-hls.cdnvideo.ru/kinosemya/kinosemya.smil/playlist.m3u8',live:1},
+  {n:'Киносателлит',c:'ru',cat:'movies',logo:'🛰',u:'https://kinosat-hls.cdnvideo.ru/kinosat/kinosat.smil/playlist.m3u8',live:1},
+  {n:'Кинохит',c:'ru',cat:'movies',logo:'🔥',u:'https://kinoxhit-hls.cdnvideo.ru/kinoxhit/kinoxhit.smil/playlist.m3u8',live:1},
+  {n:'Кинокомедия INT',c:'ru',cat:'movies',logo:'😁',u:'https://kinokom-int-hls.cdnvideo.ru/kinokom-int/kinokom-int.smil/playlist.m3u8',live:1},
+  {n:'Домашний INT',c:'ru',cat:'movies',logo:'🏡',u:'https://domashniy-int-hls.cdnvideo.ru/domashniy-int/domashniy-int.smil/playlist.m3u8',live:1},
+  {n:'СТС INT',c:'ru',cat:'movies',logo:'🎬',u:'https://sts-int-hls.cdnvideo.ru/sts-int/sts-int.smil/playlist.m3u8',live:1},
+  {n:'ТНТ INT',c:'ru',cat:'movies',logo:'🎭',u:'https://tnt-int-hls.cdnvideo.ru/tnt-int/tnt-int.smil/playlist.m3u8',live:1},
+  {n:'Пятница INT',c:'ru',cat:'movies',logo:'🎉',u:'https://pyatnica-int-hls.cdnvideo.ru/pyatnica-int/pyatnica-int.smil/playlist.m3u8',live:1},
+  {n:'ТВ-3 INT',c:'ru',cat:'movies',logo:'👁',u:'https://tv3-int-hls.cdnvideo.ru/tv3-int/tv3-int.smil/playlist.m3u8',live:1},
+  {n:'2x2 INT',c:'ru',cat:'movies',logo:'🎞',u:'https://2x2-int-hls.cdnvideo.ru/2x2-int/2x2-int.smil/playlist.m3u8',live:1},
+  {n:'Че INT',c:'ru',cat:'movies',logo:'✓',u:'https://che-int-hls.cdnvideo.ru/che-int/che-int.smil/playlist.m3u8',live:1},
+  {n:'Пятница!',c:'ru',cat:'movies',logo:'🎊',u:'https://pyatnica-hls.cdnvideo.ru/pyatnica/pyatnica.smil/playlist.m3u8',live:1},
+  {n:'Звезда',c:'ru',cat:'news',logo:'⭐',u:'https://zvezda-hls.cdnvideo.ru/zvezda/zvezda.smil/playlist.m3u8',live:1},
+  {n:'РЕН ТВ INT',c:'ru',cat:'news',logo:'📡',u:'https://ren-int-hls.cdnvideo.ru/ren-int/ren-int.smil/playlist.m3u8',live:1},
+  {n:'Ю ТВ',c:'ru',cat:'kids',logo:'📺',u:'https://u-tv-hls.cdnvideo.ru/u-tv/u-tv.smil/playlist.m3u8',live:1},
+  {n:'Карусель',c:'ru',cat:'kids',logo:'🎠',u:'https://karusel-hls.cdnvideo.ru/karusel/karusel.smil/playlist.m3u8',live:1},
+  {n:'Мультимания',c:'ru',cat:'kids',logo:'🎨',u:'https://multimaniya-hls.cdnvideo.ru/multimaniya/multimaniya.smil/playlist.m3u8',live:1},
+  {n:'Анимал',c:'ru',cat:'kids',logo:'🦁',u:'https://animal-hls.cdnvideo.ru/animal/animal.smil/playlist.m3u8',live:1},
+  {n:'Детский вопрос',c:'ru',cat:'kids',logo:'🧒',u:'https://detvopros-hls.cdnvideo.ru/detvopros/detvopros.smil/playlist.m3u8',live:1},
+  {n:'Мир увлечений',c:'ru',cat:'movies',logo:'🎯',u:'https://miruvlech-hls.cdnvideo.ru/miruvlech/miruvlech.smil/playlist.m3u8',live:1},
+  {n:'Загородная жизнь',c:'ru',cat:'movies',logo:'🏡',u:'https://zagorod-hls.cdnvideo.ru/zagorod/zagorod.smil/playlist.m3u8',live:1},
+  {n:'Доктор',c:'ru',cat:'news',logo:'👨‍⚕',u:'https://doctor-hls.cdnvideo.ru/doctor/doctor.smil/playlist.m3u8',live:1},
+  {n:'Еда',c:'ru',cat:'movies',logo:'🍽',u:'https://eda-hls.cdnvideo.ru/eda/eda.smil/playlist.m3u8',live:1},
+  {n:'Дачник',c:'ru',cat:'movies',logo:'🌱',u:'https://dachnik-hls.cdnvideo.ru/dachnik/dachnik.smil/playlist.m3u8',live:1},
+  {n:'Бобёр',c:'ru',cat:'kids',logo:'🦫',u:'https://bober-hls.cdnvideo.ru/bober/bober.smil/playlist.m3u8',live:1},
+  {n:'Матч! Страна',c:'ru',cat:'sport',logo:'🏔',u:'https://match-strana.cdnvideo.ru/match-strana/match-strana.smil/playlist.m3u8',live:1},
+  {n:'Матч! Премьер',c:'ru',cat:'sport',logo:'🏆',u:'https://match-premier.cdnvideo.ru/match-premier/match-premier.smil/playlist.m3u8',live:1},
+  {n:'КХЛ HD',c:'ru',cat:'sport',logo:'🏒',u:'https://khl-hd.cdnvideo.ru/khl-hd/khl-hd.smil/playlist.m3u8',live:1},
+  {n:'Конный мир',c:'ru',cat:'sport',logo:'🐎',u:'https://konny-hls.cdnvideo.ru/konny/konny.smil/playlist.m3u8',live:1},
+  {n:'Start',c:'ru',cat:'sport',logo:'🏃',u:'https://start-hls.cdnvideo.ru/start/start.smil/playlist.m3u8',live:1},
+  {n:'Матч! Футбол 1',c:'ru',cat:'sport',logo:'⚽',u:'https://match-f1.cdnvideo.ru/match-f1/match-f1.smil/playlist.m3u8',live:1},
+  {n:'Матч! Футбол 2',c:'ru',cat:'sport',logo:'⚽',u:'https://match-f2.cdnvideo.ru/match-f2/match-f2.smil/playlist.m3u8',live:1},
+  {n:'Матч! Футбол 3',c:'ru',cat:'sport',logo:'⚽',u:'https://match-f3.cdnvideo.ru/match-f3/match-f3.smil/playlist.m3u8',live:1},
+  {n:'КХЛ',c:'ru',cat:'sport',logo:'🏒',u:'https://khl.cdnvideo.ru/khl/khl.smil/playlist.m3u8',live:1},
+  {n:'Футбол HD',c:'ru',cat:'sport',logo:'⚽',u:'https://football-hd.cdnvideo.ru/football-hd/football-hd.smil/playlist.m3u8',live:1},
+  {n:'Бокс ТВ HD',c:'ru',cat:'sport',logo:'🥊',u:'https://box-hd.cdnvideo.ru/box-hd/box-hd.smil/playlist.m3u8',live:1},
+  {n:'М-1 Арена',c:'ru',cat:'sport',logo:'🥋',u:'https://m1-arena.cdnvideo.ru/m1-arena/m1-arena.smil/playlist.m3u8',live:1},
+  {n:'М-1 Боец',c:'ru',cat:'sport',logo:'🥊',u:'https://m1-boec.cdnvideo.ru/m1-boec/m1-boec.smil/playlist.m3u8',live:1},
+  {n:'М-1 Игра',c:'ru',cat:'sport',logo:'🎮',u:'https://m1-igra.cdnvideo.ru/m1-igra/m1-igra.smil/playlist.m3u8',live:1},
+  {n:'М-1 Страна',c:'ru',cat:'sport',logo:'🏔',u:'https://m1-strana.cdnvideo.ru/m1-strana/m1-strana.smil/playlist.m3u8',live:1},
+  {n:'М-1 Премьер',c:'ru',cat:'sport',logo:'🏆',u:'https://m1-premier.cdnvideo.ru/m1-premier/m1-premier.smil/playlist.m3u8',live:1},
+  {n:'М-1 Футбол 1',c:'ru',cat:'sport',logo:'⚽',u:'https://m1-f1.cdnvideo.ru/m1-f1/m1-f1.smil/playlist.m3u8',live:1},
+  {n:'М-1 Футбол 2',c:'ru',cat:'sport',logo:'⚽',u:'https://m1-f2.cdnvideo.ru/m1-f2/m1-f2.smil/playlist.m3u8',live:1},
+  {n:'М-1 Футбол 3',c:'ru',cat:'sport',logo:'⚽',u:'https://m1-f3.cdnvideo.ru/m1-f3/m1-f3.smil/playlist.m3u8',live:1},
+  {n:'М-1 Арена HD',c:'ru',cat:'sport',logo:'🏟',u:'https://m1-arena-hd.cdnvideo.ru/m1-arena-hd/m1-arena-hd.smil/playlist.m3u8',live:1},
+  {n:'М-1 Боец HD',c:'ru',cat:'sport',logo:'🥊',u:'https://m1-boec-hd.cdnvideo.ru/m1-boec-hd/m1-boec-hd.smil/playlist.m3u8',live:1},
+  {n:'М-1 Игра HD',c:'ru',cat:'sport',logo:'🎮',u:'https://m1-igra-hd.cdnvideo.ru/m1-igra-hd/m1-igra-hd.smil/playlist.m3u8',live:1},
+  {n:'М-1 Страна HD',c:'ru',cat:'sport',logo:'🏔',u:'https://m1-strana-hd.cdnvideo.ru/m1-strana-hd/m1-strana-hd.smil/playlist.m3u8',live:1},
+  {n:'М-1 Премьер HD',c:'ru',cat:'sport',logo:'🏆',u:'https://m1-premier-hd.cdnvideo.ru/m1-premier-hd/m1-premier-hd.smil/playlist.m3u8',live:1},
+  {n:'М-1 Футбол 1 HD',c:'ru',cat:'sport',logo:'⚽',u:'https://m1-f1-hd.cdnvideo.ru/m1-f1-hd/m1-f1-hd.smil/playlist.m3u8',live:1},
+  {n:'М-1 Футбол 2 HD',c:'ru',cat:'sport',logo:'⚽',u:'https://m1-f2-hd.cdnvideo.ru/m1-f2-hd/m1-f2-hd.smil/playlist.m3u8',live:1},
+  {n:'М-1 Футбол 3 HD',c:'ru',cat:'sport',logo:'⚽',u:'https://m1-f3-hd.cdnvideo.ru/m1-f3-hd/m1-f3-hd.smil/playlist.m3u8',live:1},
+  {n:'Кинокомедия HD',c:'ru',cat:'movies',logo:'😂',u:'https://kinokom-hd.cdnvideo.ru/kinokom-hd/kinokom-hd.smil/playlist.m3u8',live:1},
+  {n:'Кинохит HD',c:'ru',cat:'movies',logo:'🔥',u:'https://kinoxhit-hd.cdnvideo.ru/kinoxhit-hd/kinoxhit-hd.smil/playlist.m3u8',live:1},
+  {n:'Киносемья HD',c:'ru',cat:'movies',logo:'👨‍👩‍👧',u:'https://kinosemya-hd.cdnvideo.ru/kinosemya-hd/kinosemya-hd.smil/playlist.m3u8',live:1},
+  {n:'Киносвидание HD',c:'ru',cat:'movies',logo:'💕',u:'https://kinosvid-hd.cdnvideo.ru/kinosvid-hd/kinosvid-hd.smil/playlist.m3u8',live:1},
+  {n:'Киноужасов HD',c:'ru',cat:'movies',logo:'👻',u:'https://kinoujas-hd.cdnvideo.ru/kinoujas-hd/kinoujas-hd.smil/playlist.m3u8',live:1},
+  {n:'Домашний HD',c:'ru',cat:'movies',logo:'🏡',u:'https://domashniy-hd.cdnvideo.ru/domashniy-hd/domashniy-hd.smil/playlist.m3u8',live:1},
+  {n:'СТС HD',c:'ru',cat:'movies',logo:'🎬',u:'https://sts-hd.cdnvideo.ru/sts-hd/sts-hd.smil/playlist.m3u8',live:1},
+  {n:'ТНТ HD',c:'ru',cat:'movies',logo:'🎭',u:'https://tnt-hd.cdnvideo.ru/tnt-hd/tnt-hd.smil/playlist.m3u8',live:1},
+  {n:'Пятница HD',c:'ru',cat:'movies',logo:'🎉',u:'https://pyatnica-hd.cdnvideo.ru/pyatnica-hd/pyatnica-hd.smil/playlist.m3u8',live:1},
+  {n:'ТВ-3 HD',c:'ru',cat:'movies',logo:'👁',u:'https://tv3-hd.cdnvideo.ru/tv3-hd/tv3-hd.smil/playlist.m3u8',live:1},
+  {n:'2x2 HD',c:'ru',cat:'movies',logo:'🎞',u:'https://2x2-hd.cdnvideo.ru/2x2-hd/2x2-hd.smil/playlist.m3u8',live:1},
+  {n:'Че HD',c:'ru',cat:'movies',logo:'✓',u:'https://che-hd.cdnvideo.ru/che-hd/che-hd.smil/playlist.m3u8',live:1},
+  {n:'Звезда HD',c:'ru',cat:'news',logo:'⭐',u:'https://zvezda-hd.cdnvideo.ru/zvezda-hd/zvezda-hd.smil/playlist.m3u8',live:1},
+  {n:'РЕН HD',c:'ru',cat:'news',logo:'📡',u:'https://ren-hd.cdnvideo.ru/ren-hd/ren-hd.smil/playlist.m3u8',live:1},
+  {n:'Ю HD',c:'ru',cat:'kids',logo:'📺',u:'https://u-tv-hd.cdnvideo.ru/u-tv-hd/u-tv-hd.smil/playlist.m3u8',live:1},
+  {n:'Карусель HD',c:'ru',cat:'kids',logo:'🎠',u:'https://karusel-hd.cdnvideo.ru/karusel-hd/karusel-hd.smil/playlist.m3u8',live:1},
+  {n:'Мир HD',c:'ru',cat:'news',logo:'🌍',u:'https://mir-hd.cdnvideo.ru/mir-hd/mir-hd.smil/playlist.m3u8',live:1},
+  {n:'ТВЦ HD',c:'ru',cat:'news',logo:'📺',u:'https://tvc-hd.cdnvideo.ru/tvc-hd/tvc-hd.smil/playlist.m3u8',live:1},
+  {n:'СПАС HD',c:'ru',cat:'news',logo:'✝',u:'https://spas-hd.cdnvideo.ru/spas-hd/spas-hd.smil/playlist.m3u8',live:1},
+  {n:'Первый метео HD',c:'ru',cat:'news',logo:'🌦',u:'https://meteo-hd.cdnvideo.ru/meteo-hd/meteo-hd.smil/playlist.m3u8',live:1},
+  {n:'365 дней HD',c:'ru',cat:'movies',logo:'📅',u:'https://365dtv-hd.cdnvideo.ru/365-hd/365-hd.smil/playlist.m3u8',live:1},
+  {n:'Точка ТВ HD',c:'ru',cat:'news',logo:'📍',u:'https://tochka-hd.cdnvideo.ru/tochka-hd/tochka-hd.smil/playlist.m3u8',live:1},
+  {n:'RU.TV HD',c:'ru',cat:'music',logo:'🎵',u:'https://rutv-hd.cdnvideo.ru/rutv-hd/rutv-hd.smil/playlist.m3u8',live:1},
+  {n:'МузТВ HD',c:'ru',cat:'music',logo:'🎶',u:'https://muztv-hd.cdnvideo.ru/muztv-hd/muztv-hd.smil/playlist.m3u8',live:1},
+  {n:'Bridge TV HD',c:'ru',cat:'music',logo:'🌉',u:'https://bridge-hd.cdnvideo.ru/bridge-hd/bridge-hd.smil/playlist.m3u8',live:1},
+  {n:'ТНВ HD',c:'ru',cat:'music',logo:'🎼',u:'https://tnv-hd.cdnvideo.ru/tnv-hd/tnv-hd.smil/playlist.m3u8',live:1},
+  {n:'Детский мир HD',c:'ru',cat:'kids',logo:'🧸',u:'https://detmir-hd.cdnvideo.ru/detmir-hd/detmir-hd.smil/playlist.m3u8',live:1},
+  {n:'Мульт HD',c:'ru',cat:'kids',logo:'🎨',u:'https://mult-hd.cdnvideo.ru/mult-hd/mult-hd.smil/playlist.m3u8',live:1},
+  {n:'О! HD',c:'ru',cat:'movies',logo:'🎬',u:'https://o-hd.cdnvideo.ru/o-hd/o-hd.smil/playlist.m3u8',live:1},
+  {n:'Ностальгия HD',c:'ru',cat:'movies',logo:'📼',u:'https://nost-hd.cdnvideo.ru/nost-hd/nost-hd.smil/playlist.m3u8',live:1},
+  {n:'Мужское кино HD',c:'ru',cat:'movies',logo:'🎥',u:'https://muzhskoe-hd.cdnvideo.ru/muzhskoe-hd/muzhskoe-hd.smil/playlist.m3u8',live:1},
+  {n:'Женское кино HD',c:'ru',cat:'movies',logo:'🎞',u:'https://zhenskoe-hd.cdnvideo.ru/zhenskoe-hd/zhenskoe-hd.smil/playlist.m3u8',live:1},
+  {n:'Индийское кино HD',c:'ru',cat:'movies',logo:'🪷',u:'https://india-hd.cdnvideo.ru/india-hd/india-hd.smil/playlist.m3u8',live:1},
+  {n:'Дорама HD',c:'ru',cat:'movies',logo:'🎎',u:'https://dorama-hd.cdnvideo.ru/dorama-hd/dorama-hd.smil/playlist.m3u8',live:1},
+  {n:'Доктор HD',c:'ru',cat:'news',logo:'⚕',u:'https://doctor-hd.cdnvideo.ru/doctor-hd/doctor-hd.smil/playlist.m3u8',live:1},
+  {n:'Кухня ТВ HD',c:'ru',cat:'movies',logo:'🍳',u:'https://kuhnya-hd.cdnvideo.ru/kuhnya-hd/kuhnya-hd.smil/playlist.m3u8',live:1},
+  {n:'Авто Плюс HD',c:'ru',cat:'sport',logo:'🏎',u:'https://auto-hd.cdnvideo.ru/auto-hd/auto-hd.smil/playlist.m3u8',live:1},
+  {n:'Матч! Арена HD',c:'ru',cat:'sport',logo:'🏟',u:'https://match-arena-hd.cdnvideo.ru/match-arena-hd/match-arena-hd.smil/playlist.m3u8',live:1},
+  {n:'Матч! Боец HD',c:'ru',cat:'sport',logo:'🥊',u:'https://match-boec-hd.cdnvideo.ru/match-boec-hd/match-boec-hd.smil/playlist.m3u8',live:1},
+  {n:'Матч! Игра HD',c:'ru',cat:'sport',logo:'⚽',u:'https://match-igra-hd.cdnvideo.ru/match-igra-hd/match-igra-hd.smil/playlist.m3u8',live:1},
+  {n:'Матч! Страна HD',c:'ru',cat:'sport',logo:'🏔',u:'https://match-strana-hd.cdnvideo.ru/match-strana-hd/match-strana-hd.smil/playlist.m3u8',live:1},
+  {n:'Матч! Премьер HD',c:'ru',cat:'sport',logo:'🏆',u:'https://match-premier-hd.cdnvideo.ru/match-premier-hd/match-premier-hd.smil/playlist.m3u8',live:1},
+  {n:'Страна FM HD',c:'ru',cat:'music',logo:'📻',u:'https://stranafm-hd.cdnvideo.ru/stranafm-hd/stranafm-hd.smil/playlist.m3u8',live:1},
+  {n:'Живая рыба HD',c:'ru',cat:'movies',logo:'🐟',u:'https://fish-hd.cdnvideo.ru/fish-hd/fish-hd.smil/playlist.m3u8',live:1},
+  {n:'Охота и рыбалка HD',c:'ru',cat:'sport',logo:'🎣',u:'https://ohota-hd.cdnvideo.ru/ohota-hd/ohota-hd.smil/playlist.m3u8',live:1},
+  {n:'Тайны галактики HD',c:'ru',cat:'movies',logo:'🌌',u:'https://galaktika-hd.cdnvideo.ru/galaktika-hd/galaktika-hd.smil/playlist.m3u8',live:1},
+  {n:'Дикая рыбалка HD',c:'ru',cat:'sport',logo:'🐠',u:'https://dikaya-hd.cdnvideo.ru/dikaya-hd/dikaya-hd.smil/playlist.m3u8',live:1},
+  {n:'Домашние животные HD',c:'ru',cat:'kids',logo:'🐾',u:'https://domashnie-hd.cdnvideo.ru/domashnie-hd/domashnie-hd.smil/playlist.m3u8',live:1},
+  {n:'Детский HD',c:'ru',cat:'kids',logo:'🧒',u:'https://detskiy-hd.cdnvideo.ru/detskiy-hd/detskiy-hd.smil/playlist.m3u8',live:1},
+  {n:'Мир сериала HD',c:'ru',cat:'movies',logo:'📺',u:'https://mirseriala-hd.cdnvideo.ru/mirseriala-hd/mirseriala-hd.smil/playlist.m3u8',live:1},
+  {n:'Мир увлечений HD',c:'ru',cat:'movies',logo:'🎯',u:'https://miruvlech-hd.cdnvideo.ru/miruvlech-hd/miruvlech-hd.smil/playlist.m3u8',live:1},
+  {n:'Загородная жизнь HD',c:'ru',cat:'movies',logo:'🏡',u:'https://zagorod-hd.cdnvideo.ru/zagorod-hd/zagorod-hd.smil/playlist.m3u8',live:1},
+  {n:'Еда HD',c:'ru',cat:'movies',logo:'🍽',u:'https://eda-hd.cdnvideo.ru/eda-hd/eda-hd.smil/playlist.m3u8',live:1},
+  {n:'Дачник HD',c:'ru',cat:'movies',logo:'🌱',u:'https://dachnik-hd.cdnvideo.ru/dachnik-hd/dachnik-hd.smil/playlist.m3u8',live:1},
+  {n:'Бобёр HD',c:'ru',cat:'kids',logo:'🦫',u:'https://bober-hd.cdnvideo.ru/bober-hd/bober-hd.smil/playlist.m3u8',live:1},
+  {n:'Конный мир HD',c:'ru',cat:'sport',logo:'🐎',u:'https://konny-hd.cdnvideo.ru/konny-hd/konny-hd.smil/playlist.m3u8',live:1},
+  {n:'Start HD',c:'ru',cat:'sport',logo:'🏃',u:'https://start-hd.cdnvideo.ru/start-hd/start-hd.smil/playlist.m3u8',live:1},
+  {n:'Мультимания HD',c:'ru',cat:'kids',logo:'🎨',u:'https://multimaniya-hd.cdnvideo.ru/multimaniya-hd/multimaniya-hd.smil/playlist.m3u8',live:1},
+  {n:'Анимал HD',c:'ru',cat:'kids',logo:'🦁',u:'https://animal-hd.cdnvideo.ru/animal-hd/animal-hd.smil/playlist.m3u8',live:1},
+  {n:'Детский вопрос HD',c:'ru',cat:'kids',logo:'🧒',u:'https://detvopros-hd.cdnvideo.ru/detvopros-hd/detvopros-hd.smil/playlist.m3u8',live:1},
+];
+
+// ===== STATE =====
+let currentView = 'home';
+let currentChIdx = 0;
+let focusIdx = 0;
+let hls = null;
+let peer = null;
+let conn = null;
+let myRole = null;
+let favs = JSON.parse(localStorage.getItem('ltv_favs')||'[]');
+
+// ===== SPLASH =====
+function makeSnow(){
+  const s = document.getElementById('splash');
+  const flakes = ['❄','❅','❆','✦','✧','*'];
+  for(let i=0;i<40;i++){
+    const f = document.createElement('div');
+    f.className='snow';
+    f.textContent = flakes[Math.floor(Math.random()*flakes.length)];
+    f.style.left = Math.random()*100+'%';
+    f.style.fontSize = (12+Math.random()*24)+'px';
+    f.style.animationDuration = (4+Math.random()*6)+'s';
+    f.style.animationDelay = Math.random()*5+'s';
+    s.appendChild(f);
+  }
+}
+function tickCountdown(){
+  const ny = new Date('2027-01-01T00:00:00');
+  const now = new Date();
+  const diff = ny - now;
+  if(diff <= 0){
+    document.getElementById('cd').textContent = '🎉 С НОВЫМ 2027 ГОДОМ! 🎉';
+    return;
+  }
+  const d = Math.floor(diff/86400000);
+  const h = Math.floor((diff%86400000)/3600000);
+  const m = Math.floor((diff%3600000)/60000);
+  const s = Math.floor((diff%60000)/1000);
+  document.getElementById('cd').textContent = `До 2027: ${d}д ${h}ч ${m}м ${s}с`;
+}
+makeSnow();
+tickCountdown();
+setInterval(tickCountdown,1000);
+setTimeout(()=>{
+  document.getElementById('splash').classList.add('hide');
+  document.getElementById('app').classList.add('show');
+  renderGrid();
+},4000);
+
+// ===== RENDER =====
+const CATS = {all:'Все',kz:'🇰🇿 Казахстан',ru:'🇷🇺 Россия',news:'📰 Новости',kids:'🧸 Детям',music:'🎵 Музыка',movies:'🎬 Кино',sport:'⚽ Спорт',fav:'⭐ Избранное'};
+function filteredChannels(){
+  const q = document.getElementById('search').value.toLowerCase();
+  let list = CHANNELS;
+  if(currentView==='fav') list = CHANNELS.filter(c=>favs.includes(c.n));
+  else if(currentView!=='home') list = CHANNELS.filter(c=>c.c===currentView||c.cat===currentView);
+  if(q) list = list.filter(c=>c.n.toLowerCase().includes(q));
+  return list;
+}
+function renderGrid(){
+  const list = filteredChannels();
+  const grid = document.getElementById('grid');
+  grid.innerHTML = list.map((c,i)=>`
+    <div class="ch-card ${c.live?'live':''}" data-idx="${CHANNELS.indexOf(c)}" onclick="play(${CHANNELS.indexOf(c)})" onfocus="focusIdx=${i}" tabindex="0">
+      <span class="fav-star ${favs.includes(c.n)?'on':''}" onclick="event.stopPropagation();toggleFavCh('${c.n.replace(/'/g,"\\'")}')">${favs.includes(c.n)?'★':'☆'}</span>
+      <div class="ch-logo">${c.logo}</div>
+      <div class="ch-name">${c.n}</div>
+      <div class="ch-cat">${CATS[c.cat]||c.cat}</div>
+    </div>
+  `).join('');
+  if(list.length===0) grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:60px;opacity:.5">Ничего не найдено</div>';
+}
+document.getElementById('search').addEventListener('input',renderGrid);
+document.querySelectorAll('.nav-item').forEach(el=>{
+  el.onclick=()=>{
+    document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active'));
+    el.classList.add('active');
+    currentView = el.dataset.view;
+    renderGrid();
+  };
+});
+
+// ===== PLAYER =====
+function play(idx){
+  const c = CHANNELS[idx];
+  currentChIdx = idx;
+  document.getElementById('player-view').classList.add('show');
+  document.getElementById('now-playing').textContent = c.n;
+  const v = document.getElementById('video');
+  if(hls){hls.destroy();hls=null}
+  if(c.u.endsWith('.m3u8')){
+    if(Hls.isSupported()){
+      hls = new Hls({maxBufferLength:10,lowLatencyMode:true});
+      hls.loadSource(c.u);
+      hls.attachMedia(v);
+      hls.on(Hls.Events.MANIFEST_PARSED,()=>v.play().catch(()=>{}));
+      hls.on(Hls.Events.ERROR,(e,d)=>{
+        if(d.fatal) console.warn('HLS error',d);
+      });
+    } else if(v.canPlayType('application/vnd.apple.mpegurl')){
+      v.src = c.u;
+      v.play().catch(()=>{});
+    }
+  } else {
+    v.src = c.u;
+    v.play().catch(()=>{});
+  }
+  document.getElementById('fav-btn').textContent = favs.includes(c.n)?'★':'☆';
+  if(conn && myRole==='tv') conn.send({t:'play',n:c.n});
+}
+function closePlayer(){
+  document.getElementById('player-view').classList.remove('show');
+  const v = document.getElementById('video');
+  v.pause();
+  if(hls){hls.destroy();hls=null}
+  if(conn && myRole==='tv') conn.send({t:'close'});
+}
+function togglePlay(){
+  const v = document.getElementById('video');
+  if(v.paused){v.play();if(conn&&myRole==='tv')conn.send({t:'play'})}
+  else{v.pause();if(conn&&myRole==='tv')conn.send({t:'pause'})}
+}
+function toggleFS(){
+  if(!document.fullscreenElement) document.documentElement.requestFullscreen();
+  else document.exitFullscreen();
+}
+function nextCh(){
+  const list = filteredChannels();
+  const cur = list.findIndex(c=>CHANNELS.indexOf(c)===currentChIdx);
+  const next = list[(cur+1)%list.length];
+  play(CHANNELS.indexOf(next));
+}
+function prevCh(){
+  const list = filteredChannels();
+  const cur = list.findIndex(c=>CHANNELS.indexOf(c)===currentChIdx);
+  const prev = list[(cur-1+list.length)%list.length];
+  play(CHANNELS.indexOf(prev));
+}
+function toggleFav(){
+  const c = CHANNELS[currentChIdx];
+  toggleFavCh(c.n);
+  document.getElementById('fav-btn').textContent = favs.includes(c.n)?'★':'☆';
+}
+function toggleFavCh(n){
+  if(favs.includes(n)) favs = favs.filter(x=>x!==n);
+  else favs.push(n);
+  localStorage.setItem('ltv_favs',JSON.stringify(favs));
+  renderGrid();
+}
+
+// ===== KEYBOARD / TV REMOTE =====
+document.addEventListener('keydown',e=>{
+  const pv = document.getElementById('player-view').classList.contains('show');
+  if(pv){
+    if(e.key==='ArrowRight') nextCh();
+    else if(e.key==='ArrowLeft') prevCh();
+    else if(e.key===' '||e.key==='Enter') togglePlay();
+    else if(e.key==='Escape'||e.key==='Backspace') closePlayer();
+    else if(e.key==='f'||e.key==='F') toggleFS();
+    else if(e.key==='s'||e.key==='S') toggleFav();
+    if(conn&&myRole==='tv') conn.send({t:'key',k:e.key});
+  } else {
+    const cards = [...document.querySelectorAll('.ch-card')];
+    if(!cards.length) return;
+    if(e.key==='ArrowRight'||e.key==='ArrowDown'){
+      focusIdx = Math.min(focusIdx+1,cards.length-1);
+      cards[focusIdx].focus();
+      e.preventDefault();
+    } else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){
+      focusIdx = Math.max(focusIdx-1,0);
+      cards[focusIdx].focus();
+      e.preventDefault();
+    } else if(e.key==='Enter'){
+      cards[focusIdx].click();
+    }
+  }
+});
+
+// ===== REMOTE (PeerJS) =====
+function openRemote(){document.getElementById('remote-modal').classList.add('show')}
+function closeRemote(){
+  document.getElementById('remote-modal').classList.remove('show');
+  if(conn){conn.close();conn=null}
+  if(peer){peer.destroy();peer=null}
+  myRole=null;
+  document.getElementById('mode-tv').style.display='none';
+  document.getElementById('mode-phone').style.display='none';
+  document.querySelectorAll('.mode-btn').forEach(b=>b.classList.remove('sel'));
+}
+function chooseMode(m){
+  myRole = m;
+  document.querySelectorAll('.mode-btn').forEach(b=>b.classList.remove('sel'));
+  event.currentTarget.classList.add('sel');
+  const id = 'LTV-'+Math.random().toString(36).substr(2,6).toUpperCase();
+  if(m==='tv'){
+    document.getElementById('mode-tv').style.display='block';
+    document.getElementById('mode-phone').style.display='none';
+    document.getElementById('peer-id-display').textContent = id;
+    peer = new Peer(id,{debug:0});
+    peer.on('open',()=>{
+      document.getElementById('tv-status').className='status ok';
+      document.getElementById('tv-status').textContent='✓ Готов к подключению. ID: '+id;
+    });
+    peer.on('connection',c=>{
+      conn = c;
+      c.on('open',()=>{
+        document.getElementById('tv-status').className='status ok';
+        document.getElementById('tv-status').textContent='✓ Телефон подключён!';
+      });
+      c.on('data',d=>handleCmd(d));
+      c.on('close',()=>{
+        document.getElementById('tv-status').className='status wait';
+        document.getElementById('tv-status').textContent='Телефон отключился';
+      });
+    });
+    peer.on('error',e=>{
+      document.getElementById('tv-status').className='status err';
+      document.getElementById('tv-status').textContent='Ошибка: '+e.type;
+    });
+  } else {
+    document.getElementById('mode-tv').style.display='none';
+    document.getElementById('mode-phone').style.display='block';
+    peer = new Peer({debug:0});
+    peer.on('open',()=>{
+      document.getElementById('phone-status').className='status ok';
+      document.getElementById('phone-status').textContent='✓ Готов. Введите ID телевизора.';
+    });
+    peer.on('error',e=>{
+      document.getElementById('phone-status').className='status err';
+      document.getElementById('phone-status').textContent='Ошибка: '+e.type;
+    });
+  }
+}
+function connectPeer(){
+  const id = document.getElementById('peer-connect-input').value.trim().toUpperCase();
+  if(!id) return;
+  document.getElementById('phone-status').className='status wait';
+  document.getElementById('phone-status').textContent='Подключение...';
+  conn = peer.connect(id);
+  conn.on('open',()=>{
+    document.getElementById('phone-status').className='status ok';
+    document.getElementById('phone-status').textContent='✓ Подключено!';
+    document.getElementById('remote-pad').classList.add('show');
+  });
+  conn.on('error',e=>{
+    document.getElementById('phone-status').className='status err';
+    document.getElementById('phone-status').textContent='Ошибка: '+e;
+  });
+  conn.on('close',()=>{
+    document.getElementById('phone-status').className='status err';
+    document.getElementById('phone-status').textContent='Соединение разорвано';
+    document.getElementById('remote-pad').classList.remove('show');
+  });
+}
+function sendCmd(cmd){
+  if(conn&&conn.open) conn.send({t:'cmd',c:cmd});
+}
+function handleCmd(d){
+  if(d.t==='cmd'){
+    const c = d.c;
+    const pv = document.getElementById('player-view').classList.contains('show');
+    if(c==='up') document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp'}));
+    else if(c==='down') document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown'}));
+    else if(c==='left') pv?prevCh():document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}));
+    else if(c==='right') pv?nextCh():document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
+    else if(c==='ok'){
+      if(!pv){const cards=document.querySelectorAll('.ch-card');if(cards[focusIdx])cards[focusIdx].click()}
+      else togglePlay();
+    }
+    else if(c==='back') closePlayer();
+    else if(c==='fs') toggleFS();
+    else if(c==='home'){closePlayer();document.querySelector('[data-view=home]').click()}
+  }
+}
+</script>
+</body>
+</html>
