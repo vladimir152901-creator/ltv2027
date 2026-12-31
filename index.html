@@ -211,7 +211,42 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:#fff;user
 // ===== КАНАЛЫ =====
 // Источники: открытые бесплатные стримы (iptv-org и официальные CDN)
 // Часть каналов может быть гео-ограничена — это нормально, рабочие подсвечены
-const CHANNELS = [
+ const CHANNELS = [];
+const PLAYLISTS = [
+  {u:'https://iptv-org.github.io/iptv/countries/kz.m3u', c:'kz'},
+  {u:'https://iptv-org.github.io/iptv/countries/ru.m3u', c:'ru'},
+];
+function parseM3U(text, country){
+  const lines = text.split(/\r?\n/); let out=[], cur=null;
+  for(const l of lines){
+    if(l.startsWith('#EXTINF')){
+      const name=(l.split(',').pop()||'').trim();
+      const group=(l.match(/group-title="([^"]*)"/)||[])[1]||'';
+      cur={n:name||'Канал',c:country,cat:'other',logo:'📺',u:'',live:1,group};
+    } else if(l && !l.startsWith('#') && cur){ cur.u=l.trim(); out.push(cur); cur=null; }
+  }
+  return out;
+}
+function catOf(g){
+  if(/новост|news/i.test(g))return'news';
+  if(/детск|kids|cartoon/i.test(g))return'kids';
+  if(/музык|music/i.test(g))return'music';
+  if(/спорт|sport/i.test(g))return'sport';
+  if(/кино|movie|film|cinema/i.test(g))return'movies';
+  return'other';
+}
+async function loadChannels(){
+  for(const p of PLAYLISTS){
+    try{
+      const r=await fetch(p.u); const t=await r.text();
+      const ch=parseM3U(t,p.c).slice(0,120);
+      ch.forEach(c=>c.cat=catOf(c.group));
+      CHANNELS.push(...ch);
+    }catch(e){console.warn('Плейлист не загрузился',p.u,e);}
+  }
+  if(typeof renderGrid==='function') renderGrid();
+}
+loadChannels();
   // 🇰🇿 Казахстан
   {n:'Хабар 24',c:'kz',cat:'news',logo:'📡',u:'https://cdn-edge1.ok.ru/hls/khabar24/index.m3u8',live:1},
   {n:'Қазақстан',c:'kz',cat:'news',logo:'🇰🇿',u:'https://stream.kazakh-tv.kz/kazakh/tv/kazakhstan/index.m3u8',live:1},
