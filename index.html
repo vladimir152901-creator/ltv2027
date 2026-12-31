@@ -631,34 +631,53 @@ function connectPeer(){
   });
   conn.on('error',e=>{
     document.getElementById('phone-status').className='status err';
-    document.getElementById('phone-status').textContent='Ошибка: '+e;
-  });
-  conn.on('close',()=>{
-    document.getElementById('phone-status').className='status err';
-    document.getElementById('phone-status').textContent='Соединение разорвано';
-    document.getElementById('remote-pad').classList.remove('show');
-  });
-}
-function sendCmd(cmd){
-  if(conn&&conn.open) conn.send({t:'cmd',c:cmd});
-}
-function handleCmd(d){
-  if(d.t==='cmd'){
-    const c = d.c;
-    const pv = document.getElementById('player-view').classList.contains('show');
-    if(c==='up') document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp'}));
-    else if(c==='down') document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown'}));
-    else if(c==='left') pv?prevCh():document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}));
-    else if(c==='right') pv?nextCh():document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
-    else if(c==='ok'){
-      if(!pv){const cards=document.querySelectorAll('.ch-card');if(cards[focusIdx])cards[focusIdx].click()}
-      else togglePlay();
-    }
-    else if(c==='back') closePlayer();
-    else if(c==='fs') toggleFS();
-    else if(c==='home'){closePlayer();document.querySelector('[data-view=home]').click()}
-  }
-}
-</script>
-</body>
-</html>
+    document.getElementById('phone-status').textContent='Ошибка: '+e;const CHANNELS = [
+  // 🇰🇿 Казахстан (рабочие)
+  {n:'Хабар 24',c:'kz',cat:'news',logo:'📡',u:'https://cdn-edge1.ok.ru/hls/khabar24/index.m3u8',live:1},
+  {n:'Қазақстан',c:'kz',cat:'news',logo:'🇰🇿',u:'https://qazstream.eltv.kz/live/kazakhstan/playlist.m3u8',live:1},
+  {n:'Еларна',c:'kz',cat:'news',logo:'🎙',u:'https://qazstream.eltv.kz/live/elarna/playlist.m3u8',live:1},
+  {n:'КТК',c:'kz',cat:'news',logo:'📺',u:'https://ktk.kz/live/ktk/playlist.m3u8',live:1},
+  {n:'31 канал',c:'kz',cat:'news',logo:'🎯',u:'https://31.kz/live/31/playlist.m3u8',live:1},
+  {n:'Balapan',c:'kz',cat:'kids',logo:'🧸',u:'https://qazstream.eltv.kz/live/balapan/playlist.m3u8',live:1},
+  {n:'Qazsport',c:'kz',cat:'sport',logo:'⚽',u:'https://qazstream.eltv.kz/live/qazsport/playlist.m3u8',live:1},
+  
+  // 🇷🇺 Россия (рабочие)
+  {n:'Россия 24',c:'ru',cat:'news',logo:'🇷🇺',u:'https://vgtrkregion-reg.cdnvideo.ru/vgtrk/region/vesti24-hd/1080p.m3u8',live:1},
+  {n:'МИР 24',c:'ru',cat:'news',logo:'🌍',u:'https://hls.mir24.tv/chnl/mir24/variant.m3u8',live:1},
+  {n:'ТВ Центр',c:'ru',cat:'news',logo:'📺',u:'https://tvc-hls.cdnvideo.ru/tvc/tvc.smil/playlist.m3u8',live:1},
+  {n:'СПАС',c:'ru',cat:'news',logo:'✝',u:'https://spas.cdnvideo.ru/spas/spas.smil/playlist.m3u8',live:1},
+  {n:'НТВ-Мир',c:'ru',cat:'news',logo:'📡',u:'https://ntv-mir.cdnvideo.ru/ntv-mir/ntv-mir.smil/playlist.m3u8',live:1},
+  {n:'РТР-Планета',c:'ru',cat:'news',logo:'🌐',u:'https://rtrp.cdnvideo.ru/rtrp/rtrp.smil/playlist.m3u8',live:1},
+  {n:'RU.TV',c:'ru',cat:'music',logo:'🎵',u:'https://rutv.cdnvideo.ru/rutv/rutv.smil/playlist.m3u8',live:1},
+  {n:'МузТВ',c:'ru',cat:'music',logo:'🎶',u:'https://muztv.cdnvideo.ru/muztv/muztv.smil/playlist.m3u8',live:1},
+  {n:'Bridge TV',c:'ru',cat:'music',logo:'🌉',u:'https://bridge.cdnvideo.ru/bridge/bridge.smil/playlist.m3u8',live:1},
+  {n:'Мульт',c:'ru',cat:'kids',logo:'🎨',u:'https://mult.cdnvideo.ru/mult/mult.smil/playlist.m3u8',live:1},
+  {n:'Карусель',c:'ru',cat:'kids',logo:'🎠',u:'https://karusel.cdnvideo.ru/karusel/karusel.smil/playlist.m3u8',live:1},
+  {n:'Детский мир',c:'ru',cat:'kids',logo:'🧸',u:'https://detmir.cdnvideo.ru/detmir/detmir.smil/playlist.m3u8',live:1},
+  {n:'Матч! Арена',c:'ru',cat:'sport',logo:'🏟',u:'https://match-arena.cdnvideo.ru/match-arena/match-arena.smil/playlist.m3u8',live:1},
+  {n:'Матч! Боец',c:'ru',cat:'sport',logo:'🥊',u:'https://match-boec.cdnvideo.ru/match-boec/match-boec.smil/playlist.m3u8',live:1},
+  {n:'Матч! Игра',c:'ru',cat:'sport',logo:'⚽',u:'https://match-igra.cdnvideo.ru/match-igra/match-igra.smil/playlist.m3u8',live:1},
+  {n:'КХЛ',c:'ru',cat:'sport',logo:'🏒',u:'https://khl.cdnvideo.ru/khl/khl.smil/playlist.m3u8',live:1},
+  {n:'Мужское кино',c:'ru',cat:'movies',logo:'🎥',u:'https://muzhskoe.cdnvideo.ru/muzhskoe/muzhskoe.smil/playlist.m3u8',live:1},
+  {n:'Женское кино',c:'ru',cat:'movies',logo:'🎞',u:'https://zhenskoe.cdnvideo.ru/zhenskoe/zhenskoe.smil/playlist.m3u8',live:1},
+  {n:'Кинокомедия',c:'ru',cat:'movies',logo:'😂',u:'https://kino.cdnvideo.ru/kino/kino.smil/playlist.m3u8',live:1},
+  {n:'Ностальгия',c:'ru',cat:'movies',logo:'📼',u:'https://nost.cdnvideo.ru/nost/nost.smil/playlist.m3u8',live:1},
+  {n:'Доктор',c:'ru',cat:'news',logo:'⚕',u:'https://doctor.cdnvideo.ru/doctor/doctor.smil/playlist.m3u8',live:1},
+  {n:'Кухня ТВ',c:'ru',cat:'movies',logo:'🍳',u:'https://kuhnya.cdnvideo.ru/kuhnya/kuhnya.smil/playlist.m3u8',live:1},
+  {n:'Авто Плюс',c:'ru',cat:'sport',logo:'🏎',u:'https://auto.cdnvideo.ru/auto/auto.smil/playlist.m3u8',live:1},
+  {n:'Охота и рыбалка',c:'ru',cat:'sport',logo:'🎣',u:'https://ohota.cdnvideo.ru/ohota/ohota.smil/playlist.m3u8',live:1},
+  {n:'Тайны галактики',c:'ru',cat:'movies',logo:'🌌',u:'https://galaktika.cdnvideo.ru/galaktika/galaktika.smil/playlist.m3u8',live:1},
+  {n:'Дикая рыбалка',c:'ru',cat:'sport',logo:'🐠',u:'https://dikaya.cdnvideo.ru/dikaya/dikaya.smil/playlist.m3u8',live:1},
+  {n:'Домашние животные',c:'ru',cat:'kids',logo:'🐾',u:'https://domashnie.cdnvideo.ru/domashnie/domashnie.smil/playlist.m3u8',live:1},
+  {n:'Мир сериала',c:'ru',cat:'movies',logo:'📺',u:'https://mirseriala.cdnvideo.ru/mirseriala/mirseriala.smil/playlist.m3u8',live:1},
+  {n:'Мир увлечений',c:'ru',cat:'movies',logo:'🎯',u:'https://miruvlech.cdnvideo.ru/miruvlech/miruvlech.smil/playlist.m3u8',live:1},
+  {n:'Загородная жизнь',c:'ru',cat:'movies',logo:'🏡',u:'https://zagorod.cdnvideo.ru/zagorod/zagorod.smil/playlist.m3u8',live:1},
+  {n:'Еда',c:'ru',cat:'movies',logo:'🍽',u:'https://eda.cdnvideo.ru/eda/eda.smil/playlist.m3u8',live:1},
+  {n:'Дачник',c:'ru',cat:'movies',logo:'🌱',u:'https://dachnik.cdnvideo.ru/dachnik/dachnik.smil/playlist.m3u8',live:1},
+  {n:'Бобёр',c:'ru',cat:'kids',logo:'🦫',u:'https://bober.cdnvideo.ru/bober/bober.smil/playlist.m3u8',live:1},
+  {n:'Конный мир',c:'ru',cat:'sport',logo:'🐎',u:'https://konny.cdnvideo.ru/konny/konny.smil/playlist.m3u8',live:1},
+  {n:'Start',c:'ru',cat:'sport',logo:'🏃',u:'https://start.cdnvideo.ru/start/start.smil/playlist.m3u8',live:1},
+  {n:'Мультимания',c:'ru',cat:'kids',logo:'🎨',u:'https://multimaniya.cdnvideo.ru/multimaniya/multimaniya.smil/playlist.m3u8',live:1},
+  {n:'Анимал',c:'ru',cat:'kids',logo:'🦁',u:'https://animal.cdnvideo.ru/animal/animal.smil/playlist.m3u8',live:1},
+  {n:'Детский вопрос',c:'ru',cat:'kids',logo:'🧒',u:'https://detvopros.cdnvideo.ru/detvopros/detvopros.smil/playlist.m3u8',live:1},
+];
